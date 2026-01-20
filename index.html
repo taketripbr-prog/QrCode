@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <title>QR para Caneca — Gerador e Download</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 18px; max-width:760px; }
+    label { display:block; margin-top:10px; font-weight:600; }
+    input[type="text"], input[type="number"] { width:100%; padding:8px; margin-top:6px; box-sizing:border-box; }
+    select, button { padding:8px 12px; margin-top:10px; }
+    #preview { margin-top:18px; border:1px solid #ddd; padding:12px; display:inline-block; background:white; }
+    #qrcodeArea img, #qrcodeArea svg { display:block; }
+    .small { font-size:0.9rem; color:#444; margin-top:6px; }
+    .row { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  </style>
+</head>
+<body>
+
+<h2>Gerador de QR (para caneca)</h2>
+
+<label>Link (cole o URL que o QR deve abrir)</label>
+<input id="link" type="text" placeholder="Ex: https://wa.me/5532998556232?text=Ol%C3%A1" />
+
+<label>Formato</label>
+<select id="format">
+  <option value="png">PNG (raster – 300 DPI)</option>
+  <option value="svg">SVG (vetor – tamanho físico real)</option>
+</select>
+
+<label>Tamanho do QR</label>
+<select id="sizeCm" onchange="onSizeChange()">
+  <option value="5.0">5,0 cm</option>
+  <option value="5.5" selected>5,5 cm (recomendado)</option>
+  <option value="6.0">6,0 cm</option>
+  <option value="custom">Personalizado (px)</option>
+</select>
+
+<div id="customPxWrap" style="display:none; margin-top:8px;">
+  <label>Tamanho em pixels (px)</label>
+  <input id="customPx" type="number" min="100" placeholder="Ex: 800" />
+</div>
+
+<div class="small">
+  PNG: tamanho definido por pixels (300 DPI).<br>
+  SVG: tamanho físico real em cm (ideal para gráfica).
+</div>
+
+<div class="row">
+  <button onclick="gerar()">Gerar QR</button>
+  <button onclick="baixar()">Baixar / Abrir em nova aba</button>
+</div>
+
+<div id="preview">
+  <div id="qrcodeArea">Preview aparecerá aqui</div>
+  <div id="info" class="small"></div>
+</div>
+
+<script>
+  function cmToPx(cm, dpi = 300) {
+    return Math.round((cm / 2.54) * dpi);
+  }
+
+  function onSizeChange() {
+    const sel = document.getElementById('sizeCm');
+    document.getElementById('customPxWrap').style.display =
+      sel.value === 'custom' ? 'block' : 'none';
+  }
+
+  async function gerar() {
+    const link = document.getElementById('link').value.trim();
+    if (!link) { alert('Cole o link primeiro.'); return; }
+
+    const format = document.getElementById('format').value;
+    const sizeChoice = document.getElementById('sizeCm').value;
+
+    let pxSize, cmSize = null;
+
+    if (sizeChoice === 'custom') {
+      pxSize = parseInt(document.getElementById('customPx').value, 10);
+      if (!pxSize) { alert('Informe um tamanho válido em pixels'); return; }
+    } else {
+      cmSize = parseFloat(sizeChoice);
+      pxSize = cmToPx(cmSize);
+    }
+
+    const base = 'https://api.qrserver.com/v1/create-qr-code/';
+    const params = new URLSearchParams();
+    params.set('size', `${pxSize}x${pxSize}`);
+    params.set('data', link);
+    if (format === 'svg') params.set('format', 'svg');
+
+    const src = base + '?' + params.toString();
+
+    const area = document.getElementById('qrcodeArea');
+    const info = document.getElementById('info');
+    area.innerHTML = '';
+
+    if (format === 'svg') {
+      info.textContent = `SVG com tamanho físico real: ${cmSize} cm`;
+
+      try {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error('Erro ao buscar SVG');
+        const svgText = await res.text();
+        area.innerHTML = svgText;
+
+        const svg = area.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('viewBox', `0 0 ${pxSize} ${pxSize}`);
+          svg.setAttribute('width', cmSize + 'cm');
+          svg.setAttribute('height', cmSize + 'cm');
+          svg.style.width = '';
+          svg.style.height = '';
+        }
+      } catch (e) {
+        area.innerHTML = '<p>Erro ao carregar SVG — tente PNG.</p>';
+      }
+    } else {
+      info.textContent = `PNG: ${pxSize}px (300 DPI)`;
+
+      const img = document.createElement('img');
+      img.src = src;
+      img.width = pxSize;
+      img.style.width = pxSize + 'px'; // PNG SEM cm
+      img.alt = 'QR Code';
+      area.appendChild(img);
+    }
+  }
+
+  // função modificada: abre o QR em outra aba (nova página)
+  function baixar() {
+    const link = document.getElementById('link').value.trim();
+    if (!link) { alert('Cole o link primeiro.'); return; }
+
+    const format = document.getElementById('format').value;
+    const sizeChoice = document.getElementById('sizeCm').value;
+
+    let pxSize, cmSize = null;
+
+    if (sizeChoice === 'custom') {
+      pxSize = parseInt(document.getElementById('customPx').value, 10);
+      if (!pxSize) { alert('Informe um tamanho válido em pixels'); return; }
+    } else {
+      cmSize = parseFloat(sizeChoice);
+      pxSize = cmToPx(cmSize);
+    }
+
+    const base = 'https://api.qrserver.com/v1/create-qr-code/';
+    const params = new URLSearchParams();
+    params.set('size', `${pxSize}x${pxSize}`);
+    params.set('data', link);
+    if (format === 'svg') params.set('format', 'svg');
+
+    const url = base + '?' + params.toString();
+
+    // Abre em nova aba — o usuário pode salvar (Salvar como...) a partir daí
+    window.open(url, '_blank');
+  }
+
+  onSizeChange();
+</script>
+
+</body>
+</html>
